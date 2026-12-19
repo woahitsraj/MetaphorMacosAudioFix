@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include "buffer_recovery.hpp"
 #include "config.hpp"
 #include "log.hpp"
 
@@ -657,6 +658,8 @@ public:
     HRESULT STDMETHODCALLTYPE EndUpdatingAudioObjects() override;
     HRESULT STDMETHODCALLTYPE ActivateSpatialAudioObject(AudioObjectType type, ISpatialAudioObject** out) override;
     void MixToStereo();
+    using PlaybackAction = HRESULT (STDMETHODCALLTYPE IAudioClient::*)();
+    HRESULT ControlPlayback(PlaybackAction action, bool playing);
 
     std::atomic<ULONG> ref_{1};
     CRITICAL_SECTION lock_{};
@@ -666,6 +669,7 @@ public:
     ISpatialAudioObjectRenderStreamNotify* notify_ = nullptr;
     HANDLE event_handle_ = nullptr;
     AudioObjectType static_mask_ = AudioObjectType_None;
+    BufferRecovery recovery_;
     UINT32 period_frames_ = 0;
     UINT32 update_frames_ = ~0u;
     float* render_buffer_ = nullptr;
@@ -976,19 +980,30 @@ HRESULT STDMETHODCALLTYPE SpatialRenderStream::GetService(REFIID, void** service
     return E_NOINTERFACE;
 }
 
+HRESULT SpatialRenderStream::ControlPlayback(PlaybackAction action, bool playing)
+{
+    EnterCriticalSection(&lock_);
+    const HRESULT hr = audio_client_ ? (audio_client_->*action)() : E_FAIL;
+    if (SUCCEEDED(hr)) {
+        recovery_.SetPlaying(playing);
+    }
+    LeaveCriticalSection(&lock_);
+    return hr;
+}
+
 HRESULT STDMETHODCALLTYPE SpatialRenderStream::Start()
 {
-    return audio_client_ ? audio_client_->Start() : E_FAIL;
+    return ControlPlayback(&IAudioClient::Start, true);
 }
 
 HRESULT STDMETHODCALLTYPE SpatialRenderStream::Stop()
 {
-    return audio_client_ ? audio_client_->Stop() : E_FAIL;
+    return ControlPlayback(&IAudioClient::Stop, false);
 }
 
 HRESULT STDMETHODCALLTYPE SpatialRenderStream::Reset()
 {
-    return audio_client_ ? audio_client_->Reset() : E_FAIL;
+    return ControlPlayback(&IAudioClient::Reset, false);
 }
 
 HRESULT STDMETHODCALLTYPE SpatialRenderStream::BeginUpdatingAudioObjects(UINT32* dynamic_count, UINT32* frames)
@@ -1004,13 +1019,20 @@ HRESULT STDMETHODCALLTYPE SpatialRenderStream::BeginUpdatingAudioObjects(UINT32*
     }
 
     update_frames_ = period_frames_;
-    HRESULT hr = render_client_->GetBuffer(update_frames_, reinterpret_cast<BYTE**>(&render_buffer_));
-    if (hr == AUDCLNT_E_BUFFER_TOO_LARGE && g_config.follow_default_output) {
-        // During a device handoff Wine signals updates before the new output starts draining.
+    BYTE* buffer = nullptr;
+    HRESULT hr = render_client_->GetBuffer(update_frames_, &buffer);
+    if (hr == AUDCLNT_E_BUFFER_TOO_LARGE) {
+        hr = recovery_.Recover(*audio_client_, *render_client_, update_frames_, &buffer,
+                               g_config.follow_default_output, GetTickCount64());
+    }
+    if (SUCCEEDED(hr)) {
+        recovery_.Acquired();
+        render_buffer_ = reinterpret_cast<float*>(buffer);
+    } else if (hr == AUDCLNT_E_BUFFER_TOO_LARGE) {
+        // Consume the game update without releasing a buffer we never acquired.
         render_buffer_ = nullptr;
-    } else if (FAILED(hr)) {
+    } else {
         update_frames_ = ~0u;
-        render_buffer_ = nullptr;
         LeaveCriticalSection(&lock_);
         return hr;
     }

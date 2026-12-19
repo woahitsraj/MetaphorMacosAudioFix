@@ -130,6 +130,10 @@ set_target_properties(MetaphorAudioFix PROPERTIES
     SUFFIX ".asi"
 )
 
+add_executable(buffer_recovery_tests tests/buffer_recovery.cpp)
+target_compile_definitions(buffer_recovery_tests PRIVATE NOMINMAX)
+target_link_options(buffer_recovery_tests PRIVATE -static)
+
 add_executable(smoke_handoff tests/smoke_handoff.cpp)
 target_link_libraries(smoke_handoff PRIVATE ole32 uuid)
 target_link_options(smoke_handoff PRIVATE -static)

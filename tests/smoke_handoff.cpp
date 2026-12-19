@@ -22,6 +22,8 @@ int main()
     CHECK(output->Activate(__uuidof(ISpatialAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&client)));
 
     WAVEFORMATEX format{WAVE_FORMAT_IEEE_FLOAT, 1, 48000, 192000, 4, 32, 0};
+    UINT32 max_frames = 0;
+    CHECK(client->GetMaxFrameCount(&format, &max_frames));
     SpatialAudioObjectRenderStreamActivationParams params{};
     params.ObjectFormat = &format;
     params.StaticObjectTypeMask = AudioObjectType_FrontLeft;
@@ -32,12 +34,13 @@ int main()
     prop.blob = {sizeof(params), reinterpret_cast<BYTE*>(&params)};
     CHECK(client->ActivateSpatialAudioStream(&prop, __uuidof(ISpatialAudioObjectRenderStream),
                                              reinterpret_cast<void**>(&stream)));
-    // Queue updates without a consumer, then resume playback as during a device handoff.
-    for (int i = 0; i < 40; ++i) {
+    // Overfill before and after Start, then verify that playback events resume.
+    for (int i = 0; i < 80; ++i) {
         if (i == 30) CHECK(stream->Start());
-        if (i >= 30 && WaitForSingleObject(params.EventHandle, 1000) != WAIT_OBJECT_0) return 1;
+        if (i >= 60 && WaitForSingleObject(params.EventHandle, 1000) != WAIT_OBJECT_0) return 1;
         UINT32 count = 0, frames = 0;
         CHECK(stream->BeginUpdatingAudioObjects(&count, &frames));
+        if (!frames || frames > max_frames) return 1;
         CHECK(stream->EndUpdatingAudioObjects());
     }
     CHECK(stream->Stop());
