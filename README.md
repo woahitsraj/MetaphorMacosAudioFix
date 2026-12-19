@@ -18,9 +18,13 @@ Download and unzip the release. No compiler or installer app is required.
    - `libwinpthread-1.dll`
 3. Choose the setup below that matches how you launch the game.
 
-**Upgrading from an earlier version?** Replace `MetaphorAudioFix.asi`. You can keep your existing INI and working loader. Buffer recovery is automatic. If you already have the v0.2.0 NotProton companion, you can keep it.
+**Upgrading from [the automatic recovery release](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/tag/v0.3.0)?** The audio code is unchanged. For the new Steam group and help text, quit Steam and replace only `plugins/metaphor-audio.conf` as shown below. Your existing checkbox setting carries over.
+
+**Coming from an older version?** Replace `MetaphorAudioFix.asi`. Keep your existing INI and working loader. Buffer recovery is automatic. For live switching, follow the steps below.
 
 ### Mac Steam with NotProton
+
+**If you also use [NotProton Audio](https://github.com/woahitsraj/notproton-audio)**, leave its **Follow Mac sound output** option off for Metaphor. The dedicated companion handles output switching and enables the game’s audio fix. You can keep using the generic plugin for other games.
 
 Tested with NotProton 1.3.1, CrossOver 26.3 Rosetta, AirPods Pro and MacBook Pro speakers. The companion requires macOS 15 or later. Other output devices are untested. The companion is for Rosetta only.
 
@@ -33,7 +37,7 @@ Tested with NotProton 1.3.1, CrossOver 26.3 Rosetta, AirPods Pro and MacBook Pro
    └── plugins/metaphor-audio.conf
    ```
 
-3. Reopen Steam. In **Metaphor → Properties → Compatibility**, select **NotProton 26.3 (Rosetta)** and enable **Follow macOS audio output**. Launch the game.
+3. Reopen Steam. In **Metaphor → Properties → Compatibility**, select **NotProton 26.3 (Rosetta)** and enable **Metaphor Audio Fix → Follow macOS audio output**. Launch the game.
 4. Change outputs in macOS Control Center. Music may pause briefly while the new device connects. The game may still display a saved label such as “Settings.”
 
 The checkbox enables the loader override and both audio fixes. Leave `FollowDefaultOutput = false` in the supplied INI. The checkbox takes precedence while enabled. No changes to system volume, microphone or Steam launch options are needed.
