@@ -7,6 +7,7 @@ struct Config {
     bool force_stereo_mastering_voice = true;
     bool override_explicit_multichannel_voices = true;
     bool wasapi_enabled = true;
+    bool follow_default_output = false;
     bool force_stereo_mix_format = true;
     bool force_stereo_is_format_supported = true;
     bool force_stereo_initialize = false;

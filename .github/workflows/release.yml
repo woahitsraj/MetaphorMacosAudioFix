@@ -4,60 +4,55 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version, for example v1.0.0
+        description: Test build version
         required: true
-        default: v0.1.0
+        default: dev
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-
+    runs-on: macos-26
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake g++-mingw-w64-x86-64 gcc-mingw-w64-x86-64 zip
-
-      - name: Resolve version
-        id: version
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            version="${GITHUB_REF_NAME}"
-          else
-            version="${{ github.event.inputs.version }}"
-          fi
-          echo "value=${version}" >> "${GITHUB_OUTPUT}"
-
-      - name: Build Windows package
-        run: ./build-windows.sh
-
-      - name: Package release zip
-        run: ./scripts/package-release.sh "${{ steps.version.outputs.value }}"
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v6
         with:
-          name: MetaphorAudioFix-${{ steps.version.outputs.value }}-win64
-          path: |
-            dist/MetaphorAudioFix-${{ steps.version.outputs.value }}-win64.zip
-            dist/MetaphorAudioFix-${{ steps.version.outputs.value }}-win64.zip.sha256
+          persist-credentials: false
+
+      - name: Install Windows cross-compiler
+        run: brew install mingw-w64
+
+      - name: Build game plugin and NotProton companion
+        run: |
+          ./build-windows.sh
+          ./macos/build.sh
+          codesign --verify --strict build/macos/FollowOutput.dylib
+          lipo build/macos/FollowOutput.dylib -verify_arch x86_64
+
+      - name: Package and verify download
+        run: |
+          ./scripts/package-release.sh "$VERSION"
+          cd dist
+          shasum -a 256 -c MetaphorAudioFix.zip.sha256
+          unzip -tq MetaphorAudioFix.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MetaphorAudioFix-${{ env.VERSION }}
+          path: dist/MetaphorAudioFix.zip*
           if-no-files-found: error
 
       - name: Publish GitHub release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/MetaphorAudioFix-${{ steps.version.outputs.value }}-win64.zip
-            dist/MetaphorAudioFix-${{ steps.version.outputs.value }}-win64.zip.sha256
-
+        if: github.ref_type == 'tag' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          opts=()
+          if [[ "$VERSION" == *-* ]]; then opts+=(--prerelease); fi
+          gh release create "$VERSION" --verify-tag --title "MetaphorAudioFix $VERSION" \
+            --notes "Download **[MetaphorAudioFix.zip]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION/MetaphorAudioFix.zip)** for the game plugin and optional NotProton companion. [Installation and audio switching guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$VERSION/README.md#install)." \
+            "${opts[@]}" dist/MetaphorAudioFix.zip dist/MetaphorAudioFix.zip.sha256

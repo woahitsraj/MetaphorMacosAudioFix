@@ -831,7 +831,7 @@ SpatialRenderStream::~SpatialRenderStream()
     if (audio_client_) {
         audio_client_->Stop();
     }
-    if (render_client_ && update_frames_ != ~0u && update_frames_ > 0) {
+    if (render_client_ && render_buffer_ && update_frames_ != ~0u && update_frames_ > 0) {
         render_client_->ReleaseBuffer(update_frames_, 0);
     }
 
@@ -1005,7 +1005,10 @@ HRESULT STDMETHODCALLTYPE SpatialRenderStream::BeginUpdatingAudioObjects(UINT32*
 
     update_frames_ = period_frames_;
     HRESULT hr = render_client_->GetBuffer(update_frames_, reinterpret_cast<BYTE**>(&render_buffer_));
-    if (FAILED(hr)) {
+    if (hr == AUDCLNT_E_BUFFER_TOO_LARGE && g_config.follow_default_output) {
+        // During a device handoff Wine signals updates before the new output starts draining.
+        render_buffer_ = nullptr;
+    } else if (FAILED(hr)) {
         update_frames_ = ~0u;
         render_buffer_ = nullptr;
         LeaveCriticalSection(&lock_);
@@ -1035,11 +1038,11 @@ HRESULT STDMETHODCALLTYPE SpatialRenderStream::EndUpdatingAudioObjects()
     }
 
     MixToStereo();
-    const UINT32 frames = update_frames_;
+    const HRESULT hr = render_buffer_ ? render_client_->ReleaseBuffer(update_frames_, 0) : S_OK;
     update_frames_ = ~0u;
     render_buffer_ = nullptr;
     LeaveCriticalSection(&lock_);
-    return render_client_->ReleaseBuffer(frames, 0);
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE SpatialRenderStream::ActivateSpatialAudioObject(AudioObjectType type, ISpatialAudioObject** out)
@@ -1578,6 +1581,17 @@ HRESULT STDMETHODCALLTYPE HookedGetDefaultAudioEndpoint(void* self, EDataFlow fl
 HRESULT STDMETHODCALLTYPE HookedGetDevice(void* self, LPCWSTR device_id, IMMDevice** device)
 {
     g_saw_wasapi_activity = true;
+    // Wine can resolve a saved TV ID even when the TV is no longer connected.
+    static thread_local bool resolving_default = false;
+    if (g_config.follow_default_output && g_get_default_audio_endpoint && !resolving_default &&
+        device && device_id && std::wstring_view(device_id).starts_with(L"{0.0.0.00000000}.")) {
+        resolving_default = true;
+        const HRESULT hr = HookedGetDefaultAudioEndpoint(self, eRender, eConsole, device);
+        resolving_default = false;
+        if (SUCCEEDED(hr) && *device) {
+            return hr;
+        }
+    }
     const HRESULT result = g_get_device(self, device_id, device);
 
     Log::Info("IMMDeviceEnumerator::GetDevice id=%s result=0x%08lX device=%p",
@@ -1700,6 +1714,10 @@ DWORD WINAPI MainThread(void*)
     g_module_dir = std::filesystem::path(module_path).parent_path();
 
     g_config = LoadConfig(g_module_dir / kConfigName);
+    wchar_t follow[2]{};
+    if (GetEnvironmentVariableW(L"METAPHOR_FOLLOW_OUTPUT", follow, 2) == 1 && follow[0] == L'1') {
+        g_config.follow_default_output = true;
+    }
     Log::Init({}, false);
 
     Log::Info("%s loaded from %s", Narrow(kFixName).c_str(), Narrow(g_module_dir.wstring()).c_str());

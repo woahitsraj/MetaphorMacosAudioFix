@@ -130,6 +130,10 @@ set_target_properties(MetaphorAudioFix PROPERTIES
     SUFFIX ".asi"
 )
 
+add_executable(smoke_handoff tests/smoke_handoff.cpp)
+target_link_libraries(smoke_handoff PRIVATE ole32 uuid)
+target_link_options(smoke_handoff PRIVATE -static)
+
 add_executable(smoke_xaudio2 tests/smoke_xaudio2.cpp)
 
 target_compile_definitions(smoke_xaudio2 PRIVATE

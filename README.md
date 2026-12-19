@@ -1,92 +1,76 @@
 # MetaphorAudioFix
 
-`MetaphorAudioFix` is a Windows ASI plugin that fixes the faint, hollow, echo-like dialogue bug in `Metaphor: ReFantazio` on Wine and CrossOver.
+**[Download MetaphorAudioFix.zip](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/latest/download/MetaphorAudioFix.zip)** · [Release notes and checksum](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/latest)
 
-The game uses `ISpatialAudioClient` and builds a `12-channel` static object bed even when the real endpoint is stereo. On CrossOver/macOS that path leaves dialogue-heavy channels mixed incorrectly. This plugin keeps the spatial API alive for the game, intercepts `ActivateSpatialAudioStream`, and explicitly mixes the static spatial objects down to stereo before they hit the real output stream.
-
-## Status
-
-This repo contains the working fix that was validated in-game on CrossOver for macOS with the dialogue issue reproduced beforehand.
-
-## Repository Layout
-
-- `src/`: plugin source
-- `external-minhook/`: vendored MinHook dependency
-- `scripts/package-release.sh`: creates a GitHub-friendly zip from the built package
-- `.github/workflows/release.yml`: builds and publishes release zips on tags
-- `docs/WINE_SPATIAL_AUDIO_NOTES.md`: root-cause write-up for Wine or CodeWeavers
-
-## Build
-
-Install a Windows cross-compiler toolchain such as `mingw-w64`, then run:
-
-```bash
-./build-windows.sh
-```
-
-That produces:
-
-- `build/windows/package/MetaphorAudioFix.asi`
-- `build/windows/package/MetaphorAudioFix.ini`
-- `build/windows/package/libwinpthread-1.dll`
-- `build/windows/package/winmm.dll`
-- `build/windows/package/Ultimate-ASI-Loader-LICENSE.txt`
+Fix quiet, hollow dialogue in *Metaphor: ReFantazio* on Wine and CrossOver. With the optional NotProton plugin, you can also switch between headphones and speakers in macOS Control Center without opening the game’s audio menu.
 
 ## Install
 
-The packaged fix now includes a bundled `winmm.dll` ASI loader, so all required files ship together.
+Download and unzip the release. No compiler or installer app is required.
 
-1. Open the game install directory in Steam:
-   `Metaphor: ReFantazio` -> `Properties...` -> `Installed Files` -> `Browse...`
-2. Copy these four files into the same directory as `METAPHOR.exe`:
-   - `winmm.dll`
+1. Quit Metaphor. In Steam, open **Metaphor → Properties → Installed Files → Browse**.
+2. Copy the following four files next to `METAPHOR.exe`. Back up any existing copies first. If another mod already uses `winmm.dll`, check its loader instructions before replacing it.
    - `MetaphorAudioFix.asi`
    - `MetaphorAudioFix.ini`
+   - `winmm.dll`
    - `libwinpthread-1.dll`
-3. Make sure Wine/CrossOver loads `winmm` as `native,builtin`.
+3. Choose the setup below that matches how you launch the game.
 
-### Steam DLL Override
+**Upgrading from an earlier version?** Replace `MetaphorAudioFix.asi`. You can keep your existing INI and working loader. For live output switching, install both NotProton files below.
 
-If you launch the game through Steam inside Wine, Proton, or a CrossOver Steam bottle, set the DLL override directly on the game in Steam:
+### Mac Steam with NotProton
 
-1. In Steam, right-click `Metaphor: ReFantazio`.
-2. Click `Properties...`.
-3. Stay on the `General` tab.
-4. Find the `Launch Options` box near the bottom.
-5. Paste this exactly:
+Tested with NotProton 1.3.1, CrossOver 26.3 Rosetta, AirPods Pro and MacBook Pro speakers. The companion requires macOS 15 or later. Other output devices are untested. The companion is for Rosetta only.
+
+1. Quit Steam completely. In Finder, press **Shift-Command-G** and open `~/Library/Application Support/notproton/`.
+2. From the download’s `NotProton` folder, copy **metaphor-audio** into that directory. Copy **metaphor-audio.conf** into its **plugins** subfolder. Create `plugins` if needed. The result should look like this.
+
+   ```text
+   ~/Library/Application Support/notproton/
+   ├── metaphor-audio/FollowOutput.dylib
+   └── plugins/metaphor-audio.conf
+   ```
+
+3. Reopen Steam. In **Metaphor → Properties → Compatibility**, select **NotProton 26.3 (Rosetta)** and enable **Follow macOS audio output**. Launch the game.
+4. Change outputs in macOS Control Center. Music may pause briefly while the new device connects. The game may still display a saved label such as “Settings.”
+
+The checkbox enables the loader override and both audio fixes. Leave `FollowDefaultOutput = false` in the supplied INI. The checkbox takes precedence while enabled. No changes to system volume, microphone or Steam launch options are needed.
+
+To restore manual output selection, disable the checkbox and restart the game. If you want to keep the dialogue fix, retain a separate `winmm` override as described below. If you previously set `FollowDefaultOutput = true` manually, switch it back to `false` too.
+
+### Wine, CrossOver or dialogue fix only
+
+Ensure Wine loads `winmm` as `native,builtin`. For Steam launchers that support environment variables, open **Properties → General → Launch Options** and use the following line. Preserve any other options and use a single `%command%` placeholder.
 
 ```text
 WINEDLLOVERRIDES="winmm=n,b" %command%
 ```
 
-6. Close the Properties window.
-7. Launch the game from Steam normally.
-
-`n,b` is Wine shorthand for `native,builtin`, which makes Wine try the bundled `winmm.dll` in the game folder first and fall back to Wine's builtin `winmm` only if needed.
+To ignore saved playback devices when the game opens an audio stream, set `FollowDefaultOutput = true` under `[WASAPI]` in `MetaphorAudioFix.ini`. This also handles temporary buffer saturation. Moving an already playing stream to another Mac output requires the NotProton companion.
 
 ### Bottle Registry Override
 
-If you prefer to set the override in the bottle itself instead of using a Steam launch option, add the DLL override in the bottle registry:
+You can also set the override in the CrossOver bottle registry.
 
 1. Open CrossOver.
 2. Select the bottle that contains Steam and `Metaphor: ReFantazio`.
 3. Choose `Run Command...` for that bottle.
 4. Run `regedit`.
-5. In Registry Editor, go to:
+5. In Registry Editor, open the following key.
 
 ```text
 HKEY_CURRENT_USER\Software\Wine\DllOverrides
 ```
 
-6. If `DllOverrides` does not exist, create it:
+6. Create the `DllOverrides` key if needed.
    - Right-click `Wine`
    - `New` -> `Key`
    - Name it `DllOverrides`
-7. With `DllOverrides` selected, create a new string value:
+7. With `DllOverrides` selected, create a new string value.
    - Right-click in the right pane
    - `New` -> `String Value`
-   - Name: `winmm`
-8. Double-click the new `winmm` value and set its data to:
+   - Name it `winmm`
+8. Double-click the new `winmm` value and enter the following data.
 
 ```text
 native,builtin
@@ -95,7 +79,7 @@ native,builtin
 9. Close Registry Editor.
 10. Fully quit Steam inside the bottle, then start Steam again before launching the game.
 
-If you prefer the command-line form, the same registry override can be created with:
+The equivalent command inside the bottle is shown below.
 
 ```text
 reg add "HKEY_CURRENT_USER\Software\Wine\DllOverrides" /v winmm /t REG_SZ /d native,builtin /f
@@ -103,38 +87,26 @@ reg add "HKEY_CURRENT_USER\Software\Wine\DllOverrides" /v winmm /t REG_SZ /d nat
 
 Do not set both a conflicting registry override and a conflicting Steam launch option. If both exist with the same `native,builtin` value, that is fine.
 
-## Release Zip
+## How it works
 
-After building, create a distributable zip with:
+The game sends a 12-channel spatial mix to stereo devices. The ASI mixes the dialogue and other spatial objects into stereo. See [the Wine spatial audio notes](docs/WINE_SPATIAL_AUDIO_NOTES.md).
 
-```bash
-./scripts/package-release.sh v0.1.0
+When output following is enabled, the ASI redirects saved playback IDs to the default device. The NotProton library listens for changes to the Mac’s output and moves the game’s active Wine playback streams. During a switch, Wine may request more audio while its buffer is full. The ASI skips that update and resumes when space is available.
+
+## Development
+
+Build the Windows plugin with CMake and MinGW-w64. Building the companion and packaging a full release also requires a Mac with Apple’s Command Line Tools.
+
+```sh
+./build-windows.sh
+./macos/build.sh
+./scripts/package-release.sh dev
 ```
 
-That creates:
+To test the handoff, copy `build/windows/smoke_handoff.exe` into `build/windows/package/` and run it there in Wine. The test fills the buffer before starting playback, then resumes. On CrossOver 26.3 the default configuration reproduces `AUDCLNT_E_BUFFER_TOO_LARGE`. With `FollowDefaultOutput = true` or `METAPHOR_FOLLOW_OUTPUT=1` the test should exit successfully.
 
-- `dist/MetaphorAudioFix-v0.1.0-win64.zip`
-- `dist/MetaphorAudioFix-v0.1.0-win64.zip.sha256`
-
-## GitHub Releases
-
-The included GitHub Actions workflow supports two paths:
-
-- push a tag like `v0.1.0`
-- run the `Release` workflow manually and provide a version string
-
-The workflow:
-
-- installs `mingw-w64`
-- builds the plugin
-- packages the zip
-- uploads the zip as a workflow artifact
-- publishes a GitHub release automatically for tag pushes
-
-## Root Cause Notes
-
-See [`docs/WINE_SPATIAL_AUDIO_NOTES.md`](docs/WINE_SPATIAL_AUDIO_NOTES.md) for the issue write-up you can attach to a Wine bug or send to CodeWeavers.
+Run [Release](.github/workflows/release.yml) manually to build a test artifact. Pushing a version tag builds and publishes `MetaphorAudioFix.zip` and its SHA-256 checksum. Tags with a hyphen produce prereleases.
 
 ## License
 
-This project is under the MIT license. `MinHook` remains under its own license in `external-minhook/`. The bundled `winmm.dll` comes from [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader), which is also MIT licensed; its license text is included as `Ultimate-ASI-Loader-LICENSE.txt`.
+[MIT](LICENSE). The download includes licenses for [MinHook](external-minhook/LICENSE.txt) and [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).

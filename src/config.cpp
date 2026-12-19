@@ -93,6 +93,8 @@ Config LoadConfig(const std::filesystem::path& path)
         } else if (current_section == "wasapi") {
             if (key == "enabled") {
                 config.wasapi_enabled = ParseBool(value, config.wasapi_enabled);
+            } else if (key == "followdefaultoutput") {
+                config.follow_default_output = ParseBool(value, config.follow_default_output);
             } else if (key == "forcestereomixformat") {
                 config.force_stereo_mix_format = ParseBool(value, config.force_stereo_mix_format);
             } else if (key == "forcestereoisformatsupported") {

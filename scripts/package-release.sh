@@ -1,46 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$(dirname "$0")/.."
 version="${1:-dev}"
-package_dir="${root_dir}/build/windows/package"
-dist_dir="${root_dir}/dist"
-release_name="MetaphorAudioFix-${version}-win64"
-staging_dir="${dist_dir}/${release_name}"
-zip_path="${dist_dir}/${release_name}.zip"
-sha_path="${zip_path}.sha256"
+[[ "$version" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || { echo "Invalid version" >&2; exit 1; }
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+root="$stage/MetaphorAudioFix-$version"
+mkdir -p "$root/NotProton/metaphor-audio" dist
+cp build/windows/package/{MetaphorAudioFix.asi,libwinpthread-1.dll,winmm.dll,Ultimate-ASI-Loader-LICENSE.txt} "$root/"
+cp MetaphorAudioFix.ini README.md LICENSE "$root/"
+cp external-minhook/LICENSE.txt "$root/MinHook-LICENSE.txt"
+cp build/macos/FollowOutput.dylib "$root/NotProton/metaphor-audio/"
+cp macos/metaphor-audio.conf "$root/NotProton/"
 
-if [[ ! -d "${package_dir}" ]]; then
-  echo "Package directory not found: ${package_dir}" >&2
-  echo "Run ./build-windows.sh first." >&2
-  exit 1
-fi
-
-rm -rf "${staging_dir}" "${zip_path}" "${sha_path}"
-mkdir -p "${staging_dir}"
-
-cp "${package_dir}/MetaphorAudioFix.asi" "${staging_dir}/"
-cp "${package_dir}/MetaphorAudioFix.ini" "${staging_dir}/"
-cp "${package_dir}/libwinpthread-1.dll" "${staging_dir}/"
-cp "${package_dir}/winmm.dll" "${staging_dir}/"
-cp "${package_dir}/Ultimate-ASI-Loader-LICENSE.txt" "${staging_dir}/"
-cp "${root_dir}/README.md" "${staging_dir}/"
-cp "${root_dir}/LICENSE" "${staging_dir}/"
-
-(
-  cd "${dist_dir}"
-  zip -r "${release_name}.zip" "${release_name}" >/dev/null
-)
-
-if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum "${zip_path}" > "${sha_path}"
-elif command -v shasum >/dev/null 2>&1; then
-  shasum -a 256 "${zip_path}" > "${sha_path}"
+archive=MetaphorAudioFix.zip
+(cd "$stage" && zip -qrX "$archive" "MetaphorAudioFix-$version")
+mv "$stage/$archive" dist/
+cd dist
+if command -v sha256sum >/dev/null; then
+  sha256sum "$archive" > "$archive.sha256"
 else
-  echo "No sha256 tool found; skipping checksum generation." >&2
+  shasum -a 256 "$archive" > "$archive.sha256"
 fi
-
-echo "Created ${zip_path}"
-if [[ -f "${sha_path}" ]]; then
-  echo "Created ${sha_path}"
-fi
+echo "Created dist/$archive and dist/$archive.sha256"
