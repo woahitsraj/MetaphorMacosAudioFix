@@ -1,12 +1,12 @@
 # MetaphorAudioFix
 
-**[Download MetaphorAudioFix.zip](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/latest/download/MetaphorAudioFix.zip)** · [Release notes and checksum](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/latest)
+**[Download for Mac (.dmg)](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/latest/download/MetaphorAudioFix.dmg)** · [ZIP](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/latest/download/MetaphorAudioFix.zip) · [Release notes and checksum](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/latest)
 
 Fix quiet, hollow dialogue and recover from audio cutouts caused by a full playback buffer in *Metaphor: ReFantazio* on Wine and CrossOver. With the optional NotProton plugin, you can also switch between headphones and speakers in macOS Control Center without opening the game’s audio menu.
 
 ## Install
 
-Download and unzip the release. No compiler or installer app is required.
+Open **MetaphorAudioFix.dmg** or extract the ZIP. No compiler or installer app is required.
 
 **Use only one audio patch.** If you already use [Metaphor: ReFantazio Complete Audio Patch](https://github.com/blorp8813/Metaphor-ReFantazio-Complete-Audio-Patch), remove its ASI before installing this one. Both intercept the same audio calls.
 
@@ -18,7 +18,7 @@ Download and unzip the release. No compiler or installer app is required.
    - `libwinpthread-1.dll`
 3. Choose the setup below that matches how you launch the game.
 
-**Upgrading from [the automatic recovery release](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/tag/v0.3.0)?** The audio code is unchanged. For the new Steam group and help text, quit Steam and replace only `plugins/metaphor-audio.conf` as shown below. Your existing checkbox setting carries over.
+**Upgrading from the [dedicated settings release](https://github.com/woahitsraj/MetaphorMacosAudioFix/releases/tag/v0.3.1)?** This update signs and notarizes the macOS companion. Quit Steam and replace only `metaphor-audio/FollowOutput.dylib` as shown below. The Windows plugin and loader do not need updating. Apple notarization applies to the Mac code.
 
 **Coming from an older version?** Replace `MetaphorAudioFix.asi`. Keep your existing INI and working loader. Buffer recovery is automatic. For live switching, follow the steps below.
 
@@ -117,8 +117,12 @@ Build the Windows plugin with CMake and MinGW-w64. Building the companion and pa
 
 Run `build/windows/buffer_recovery_tests.exe` under Wine to check partial buffers, restart limits and handoff timing. Copy `build/windows/smoke_handoff.exe` into `build/windows/package/` and run it there in Wine. It overfills the buffer before and after playback starts, then checks that audio events resume. It should pass both with the default configuration and with `METAPHOR_FOLLOW_OUTPUT=1`.
 
-Run [Release](.github/workflows/release.yml) manually to build a test artifact. Pushing a version tag builds and publishes `MetaphorAudioFix.zip` and its SHA-256 checksum. Tags with a hyphen produce prereleases.
+Run [Release](.github/workflows/release.yml) manually to build an ad hoc test artifact.
 
 ## License
 
 [MIT](LICENSE). The download includes licenses for [MinHook](external-minhook/LICENSE.txt) and [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
+
+## Publishing
+
+On the signing Mac, set `SIGN_ID` to your Developer ID Application identity and `NOTARY_PROFILE` to a validated notarytool Keychain profile. From a clean, published main branch, run `./scripts/release.sh VERSION` with a version such as `0.2.0`. The script signs the Mac code, submits it to Apple, attaches the ticket to the disk image and stages a GitHub draft. The tag workflow verifies the signed downloads before publication. The signing key stays on the Mac.
